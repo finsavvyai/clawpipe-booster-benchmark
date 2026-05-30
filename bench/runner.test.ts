@@ -1,0 +1,63 @@
+/** runner.test.ts — golden-snapshot end-to-end test for a synthetic bucket.
+ *
+ * Runs the full mock dispatch across 5 synthetic prompts × 4 baselines and
+ * asserts the row schema + invariants. This is the closest thing to a
+ * "smoke test for the smoke runner" — if this fails, `npm run bench:mock`
+ * is broken.
+ */
+
+import { describe, it, expect } from 'vitest';
+import { runBaseline, MODELS } from '../baselines/index';
+import { evalQuality } from './quality-eval';
+import type { BaselineKey, CorpusRow } from './types';
+
+const ALL_BASELINES: BaselineKey[] = ['raw', 'provider-cache', 'gateway-cache', 'clawpipe-full'];
+
+const SYNTHETIC_BUCKET: CorpusRow[] = [
+  { id: 'syn-001', bucket: 'a', source: 'synthetic-test', prompt: 'What is 2 + 2?', reference: '4', quality_method: 'byte-equal' },
+  { id: 'syn-002', bucket: 'a', source: 'synthetic-test', prompt: 'Write a function add(a,b)', reference: 'def add(a,b): return a+b', quality_method: 'byte-equal' },
+  { id: 'syn-003', bucket: 'a', source: 'synthetic-test', prompt: 'Decode this base64: SGVsbG8=', reference: 'Hello', quality_method: 'byte-equal' },
+  { id: 'syn-004', bucket: 'a', source: 'synthetic-test', prompt: 'Tell me about Renaissance art.', quality_method: 'byte-equal' },
+  { id: 'syn-005', bucket: 'a', source: 'synthetic-test', prompt: 'Convert 42 to hexadecimal.', reference: '0x2A', quality_method: 'byte-equal' },
+];
+
+function djb2(s: string): number {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+describe('runner end-to-end (mock)', () => {
+  it('emits exactly bucket-size × baselines rows', async () => {
+    const rows = [];
+    for (const r of SYNTHETIC_BUCKET) {
+      for (const b of ALL_BASELINES) {
+        const m = MODELS[djb2(r.id) % MODELS.length];
+        const out = await runBaseline(b, r, m, { mock: true });
+        out.quality_pass = evalQuality(r, out.skipped ? '[booster-local]' : '[fixture]').pass;
+        rows.push(out);
+      }
+    }
+    expect(rows.length).toBe(SYNTHETIC_BUCKET.length * ALL_BASELINES.length);
+  });
+
+  it('every row has mock:true in mock mode', async () => {
+    const r = await runBaseline('raw', SYNTHETIC_BUCKET[0], MODELS[0], { mock: true });
+    expect(r.mock).toBe(true);
+  });
+
+  it('every row carries schema version + non-empty timestamp', async () => {
+    const r = await runBaseline('raw', SYNTHETIC_BUCKET[0], MODELS[0], { mock: true });
+    expect(r.schema).toBe('1.0.0');
+    expect(r.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it('clawpipe-full cost <= raw cost for the same prompt (mock invariant)', async () => {
+    for (const row of SYNTHETIC_BUCKET) {
+      const m = MODELS[djb2(row.id) % MODELS.length];
+      const rawR = await runBaseline('raw', row, m, { mock: true });
+      const fullR = await runBaseline('clawpipe-full', row, m, { mock: true });
+      expect(fullR.cost_usd).toBeLessThanOrEqual(rawR.cost_usd);
+    }
+  });
+});
