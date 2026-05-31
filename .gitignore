@@ -2,11 +2,13 @@ node_modules/
 dist/
 .env
 .env.local
+results/raw/
 results/raw/*.jsonl
 results/raw/*.json
+results/mock/
+results/real/
+results/summary.md
 corpora/cache/
 corpora/raw/
 *.log
 .DS_Store
-results/raw/
-results/summary.md

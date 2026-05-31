@@ -1,25 +1,31 @@
 {
   "name": "clawpipe-booster-benchmark",
-  "version": "0.1.0",
-  "description": "Public benchmark of ClawPipe Booster — deterministic-skip rate, latency, quality regression across agent / chat-RAG / structured-extraction workloads.",
+  "version": "0.2.0",
+  "description": "Public benchmark of ClawPipe Booster — deterministic-skip rate, latency, quality regression across agent/coding, SaaS chatbot+RAG, and structured-extraction workloads. Combined-plan §13 aligned.",
   "private": true,
   "type": "module",
   "license": "MIT",
   "scripts": {
     "pull:corpora": "tsx scripts/pull-all.ts",
-    "smoke": "tsx bench/run.ts --smoke",
+    "bench:mock": "bash scripts/run-mock.sh",
+    "bench:real": "bash scripts/run-real.sh",
     "bench": "tsx bench/run.ts",
+    "smoke": "tsx bench/run.ts --smoke",
     "summarize": "tsx bench/summarize.ts",
-    "test": "tsx --test bench/quality.test.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "lint": "tsc --noEmit"
   },
   "engines": {
     "node": ">=20"
   },
-  "dependencies": {},
+  "dependencies": {
+    "clawpipe-ai": "file:../clawpipe/sdk"
+  },
   "devDependencies": {
     "@types/node": "^22",
     "tsx": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^1.6.0"
   }
 }

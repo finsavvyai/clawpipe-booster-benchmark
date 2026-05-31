@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0.0",
+  "buckets": {
+    "a": {
+      "label": "agent-coding",
+      "plan_name": "agent / coding workloads",
+      "rationale": "Booster's best-fit traffic per RULE-COVERAGE.md — math, code, JSON, datetime, encoding rules dominate. Decision rule (DECISION-RULE.md) is gated on Bucket A.",
+      "files": [
+        { "path": "corpora/a/swebench.jsonl", "source": "princeton-nlp/SWE-bench_Lite", "license": "CC-BY-4.0", "n": 300 },
+        { "path": "corpora/a/aider.jsonl", "source": "exercism/python", "license": "MIT", "n": 140 },
+        { "path": "corpora/a/mbpp.jsonl", "source": "google-research-datasets/mbpp", "license": "CC-BY-4.0", "n": 374 },
+        { "path": "corpora/a/openhands.jsonl", "source": "SWE-Gym/SWE-Gym", "license": "MIT-style", "n": 1000 },
+        { "path": "corpora/a/humaneval.jsonl", "source": "openai/openai_humaneval", "license": "MIT", "n": 164 },
+        { "path": "corpora/a/synth-codeagent.jsonl", "source": "synthetic-codeagent", "license": "n/a (self-generated, deterministic seed)", "n": 1500 }
+      ],
+      "total_rows": 3478,
+      "target_n": 5000,
+      "synthetic_share_pct": 43,
+      "below_target_reason": "Public corpora pulls (LMSYS, banking77) blocked on HF terms acceptance per STATUS.md; synth share capped at 43% to avoid over-weighting Booster's strong patterns.",
+      "quality_method": "exec-or-byte-equal — HumanEval/MBPP use exec-style assertion strings, SWE-bench/SWE-Gym use file-path-list byte-equality, synthetic uses byte-equality."
+    },
+    "b": {
+      "label": "saas-chatbot-rag",
+      "plan_name": "SaaS chatbot + RAG",
+      "rationale": "Natural-language Q&A, summarization, open-ended generation. Per RULE-COVERAGE.md, Booster's worst case — near-zero skip rate is the honest result.",
+      "files": [
+        { "path": "corpora/b/handauthored-chatbot.jsonl", "source": "handauthored-chatbot-b", "license": "MIT (this repo)", "n": 120 }
+      ],
+      "total_rows": 120,
+      "target_n": 5000,
+      "below_target_reason": "LMSYS-Chat-1M (per METHODOLOGY.md §Workload buckets) requires HuggingFace research-use terms acceptance + HF_TOKEN. Pending those, 120 hand-authored prompts (scripts/build-chatbot-b.ts) unblock harness wiring. Real-mode run with HF_TOKEN should pull lmsys to reach target.",
+      "quality_method": "judge-triple — three independent LLM judges (GPT-5, Claude Opus 4.7, Gemini 2.5 Pro), ≥2 of 3 disagree = regression. See bench/quality.ts."
+    },
+    "c": {
+      "label": "structured-extraction",
+      "plan_name": "structured extraction",
+      "rationale": "High proportion of deterministic patterns; tests rule library coverage. Multiple-choice format + classification.",
+      "files": [
+        { "path": "corpora/c/mmlu.jsonl", "source": "cais/mmlu", "license": "MIT", "n": 2500 }
+      ],
+      "total_rows": 2500,
+      "target_n": 5000,
+      "below_target_reason": "Banking77 + document-parsing sources blocked (HF rate-limited per STATUS.md); MMLU subset of 2500 carries Bucket C until Day 8+ pull retry.",
+      "quality_method": "byte-equal — MMLU answers are A/B/C/D letter; exact match after normalize()."
+    }
+  }
+}
