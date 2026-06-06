@@ -1,0 +1,38 @@
+{
+  "runId": "mock-bucket-a-2026-06-06",
+  "mock": true,
+  "summary": [
+    {
+      "bucket": "a",
+      "baseline": "raw",
+      "n": 500,
+      "cost": 1.3575,
+      "skipped": 0,
+      "cached": 0
+    },
+    {
+      "bucket": "a",
+      "baseline": "provider-cache",
+      "n": 500,
+      "cost": 1.1895,
+      "skipped": 0,
+      "cached": 149
+    },
+    {
+      "bucket": "a",
+      "baseline": "gateway-cache",
+      "n": 500,
+      "cost": 0.5829,
+      "skipped": 0,
+      "cached": 247
+    },
+    {
+      "bucket": "a",
+      "baseline": "clawpipe-full",
+      "n": 500,
+      "cost": 1.319,
+      "skipped": 35,
+      "cached": 0
+    }
+  ]
+}
