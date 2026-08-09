@@ -79,6 +79,17 @@ Mock-mode rows carry `mock: true`. They are NOT real measurements;
 they exist so reviewers can run the full plan-§13 cross-product
 locally without API keys.
 
+Before publishing a new SDK, the exact packed candidate can be exercised in an
+isolated copy of this benchmark without changing the public dependency pin:
+
+```bash
+bash scripts/verify-sdk-candidate.sh /absolute/path/clawpipe-ai-3.8.0.tgz
+```
+
+This validates the installed version and rule-attribution API, then runs the
+benchmark tests, TypeScript check, and static preflight. It does not call a
+provider or publish the package.
+
 ## Real run (requires keys)
 
 Materialize `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`,
