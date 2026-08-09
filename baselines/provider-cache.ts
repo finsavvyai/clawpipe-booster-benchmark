@@ -6,8 +6,8 @@
  * cache-rate columns end-to-end without API keys.
  */
 
-import type { BenchRow, CorpusRow } from '../bench/types';
-import { BASELINE_LETTERS } from '../bench/types';
+import type { BenchRow, CorpusRow, ExecutedBenchRow } from '../bench/types';
+import { BASELINE_LETTERS, BENCH_ROW_SCHEMA_VERSION, withObservedOutput } from '../bench/types';
 import { baselineB } from './cached';
 import { computeCost } from './types';
 import type { ModelChoice } from './types';
@@ -29,15 +29,15 @@ export async function runProviderCache(
   row: CorpusRow,
   model: ModelChoice,
   opts: BaselineRunOpts,
-): Promise<BenchRow> {
+): Promise<ExecutedBenchRow> {
   const ts = new Date().toISOString();
   if (opts.mock) {
     const isHit = (djb2(row.id) % 100) < MOCK_CACHE_RATE * 100;
     const r = isHit ? mockCachedResponse(row.prompt, model) : mockProviderResponse(row.prompt, model);
     const cachedIn = isHit ? r.pIn : 0;
     const uncachedIn = r.pIn - cachedIn;
-    return {
-      schema: '1.0.0',
+    return withObservedOutput({
+      schema: BENCH_ROW_SCHEMA_VERSION,
       prompt_id: row.id,
       bucket: row.bucket,
       baseline: 'provider-cache',
@@ -57,14 +57,14 @@ export async function runProviderCache(
       timestamp: ts,
       source: row.source,
       mock: true,
-    };
+    }, r.text);
   }
   const r = await baselineB.call(
     { id: row.id, prompt: row.prompt, bucket: row.bucket, source: row.source },
     model,
   );
-  return {
-    schema: '1.0.0',
+  return withObservedOutput({
+    schema: BENCH_ROW_SCHEMA_VERSION,
     prompt_id: row.id,
     bucket: row.bucket,
     baseline: 'provider-cache',
@@ -83,5 +83,5 @@ export async function runProviderCache(
     source: row.source,
     mock: false,
     error: r.error,
-  };
+  }, r.output);
 }

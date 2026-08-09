@@ -1,7 +1,8 @@
 /** Baseline B — provider with prompt caching enabled. The real comparison. */
 
 import type { Baseline, BenchRequest, ProviderCallResult, ModelChoice } from './types';
-import { computeCost } from './types';
+import { computeCost, MAX_OUTPUT_TOKENS } from './types';
+import { readProviderJson } from './http';
 
 const SYSTEM_PROMPT = 'You are a concise, accurate assistant. Answer in the format the user requests.';
 
@@ -12,12 +13,12 @@ async function callAnthropicCached(req: BenchRequest, model: string): Promise<{ 
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({
-      model, max_tokens: 1024,
+      model, max_tokens: MAX_OUTPUT_TOKENS, temperature: 0,
       system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: req.prompt }],
     }),
   });
-  const json = await res.json() as { content: Array<{ text: string }>; usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } };
+  const json = await readProviderJson<{ content: Array<{ text: string }>; usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } }>(res, 'Anthropic cached');
   const cachedIn = json.usage.cache_read_input_tokens ?? 0;
   return { text: json.content[0].text, pIn: json.usage.input_tokens, pOut: json.usage.output_tokens, cachedIn, ms: Date.now() - t0 };
 }
@@ -35,9 +36,10 @@ async function callOpenAICached(req: BenchRequest, model: string): Promise<{ tex
         { role: 'user', content: req.prompt },
       ],
       prompt_cache_key: `bench-${req.bucket}`,
+      max_completion_tokens: MAX_OUTPUT_TOKENS,
     }),
   });
-  const json = await res.json() as { choices: Array<{ message: { content: string } }>; usage: { prompt_tokens: number; completion_tokens: number; prompt_tokens_details?: { cached_tokens?: number } } };
+  const json = await readProviderJson<{ choices: Array<{ message: { content: string } }>; usage: { prompt_tokens: number; completion_tokens: number; prompt_tokens_details?: { cached_tokens?: number } } }>(res, 'OpenAI cached');
   const cachedIn = json.usage.prompt_tokens_details?.cached_tokens ?? 0;
   return { text: json.choices[0].message.content, pIn: json.usage.prompt_tokens, pOut: json.usage.completion_tokens, cachedIn, ms: Date.now() - t0 };
 }
@@ -49,11 +51,11 @@ async function callDeepSeekCached(req: BenchRequest, model: string): Promise<{ t
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}` },
     body: JSON.stringify({
-      model,
+      model, max_tokens: MAX_OUTPUT_TOKENS, temperature: 0,
       messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: req.prompt }],
     }),
   });
-  const json = await res.json() as { choices: Array<{ message: { content: string } }>; usage: { prompt_tokens: number; completion_tokens: number; prompt_cache_hit_tokens?: number } };
+  const json = await readProviderJson<{ choices: Array<{ message: { content: string } }>; usage: { prompt_tokens: number; completion_tokens: number; prompt_cache_hit_tokens?: number } }>(res, 'DeepSeek cached');
   const cachedIn = json.usage.prompt_cache_hit_tokens ?? 0;
   return { text: json.choices[0].message.content, pIn: json.usage.prompt_tokens, pOut: json.usage.completion_tokens, cachedIn, ms: Date.now() - t0 };
 }
@@ -68,9 +70,10 @@ async function callGoogleCached(req: BenchRequest, model: string): Promise<{ tex
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
       contents: [{ parts: [{ text: req.prompt }] }],
+      generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS, temperature: 0 },
     }),
   });
-  const json = await res.json() as { candidates: Array<{ content: { parts: Array<{ text: string }> } }>; usageMetadata: { promptTokenCount: number; candidatesTokenCount: number; cachedContentTokenCount?: number } };
+  const json = await readProviderJson<{ candidates: Array<{ content: { parts: Array<{ text: string }> } }>; usageMetadata: { promptTokenCount: number; candidatesTokenCount: number; cachedContentTokenCount?: number } }>(res, 'Google cached');
   return { text: json.candidates[0].content.parts[0].text, pIn: json.usageMetadata.promptTokenCount, pOut: json.usageMetadata.candidatesTokenCount, cachedIn: json.usageMetadata.cachedContentTokenCount ?? 0, ms: Date.now() - t0 };
 }
 

@@ -1,13 +1,15 @@
 # ClawPipe Booster — Public Benchmark
 
-> **Status (2026-05-30)**: harness aligned to combined product plan
-> §13/§27/§29. Mock-mode runs locally with no keys. Real-mode pending
-> provider keys + spend approval. No real-mode numbers published yet.
+> **Status (2026-08-09):** no-spend decision rehearsal, tests, dated pricing,
+> public-package install, and PushCI definition are ready. No real provider run
+> or publishable savings result exists. A paid run still requires
+> operator-approved secrets, spend, current corpora, and the SDK
+> rule-attribution release.
 
 This repo measures one specific claim from the combined ClawPipe
 product plan: how often the deterministic Booster stage can skip an
 LLM provider call entirely, **beyond what provider-side prompt caching
-and a standard semantic-cache gateway already deliver**, on agent-coding,
+and an exact-request gateway cache already deliver**, on agent-coding,
 SaaS-chatbot/RAG, and structured-extraction workloads.
 
 If the answer is "not much," this repo will say so. The methodology
@@ -23,9 +25,8 @@ real-mode runs to prevent post-hoc selection.
   comparison baselines, per bucket. The decision-relevant number is
   `clawpipe-full` vs `provider-cache` on Bucket A.
 - **Latency** p50 / p95 per bucket × baseline.
-- **Quality regression rate** per bucket using a per-bucket assertion
-  method (byte-equality, JSON-shape, exec-shape proxy, or three-judge
-  for natural language).
+- **Quality regression rate** among Booster skips: normalized equality for
+  Buckets A/C and a blinded three-judge comparison for Bucket B.
 
 Every result row is self-describing JSONL conforming to `BenchRow` in
 [`bench/types.ts`](bench/types.ts).
@@ -37,7 +38,11 @@ Every result row is self-describing JSONL conforming to `BenchRow` in
 | `raw` | A | Raw provider calls, no caching. Strawman, kept only for context. |
 | `provider-cache` | B | Anthropic `cache_control` / OpenAI `prompt_cache_key` / DeepSeek auto / Gemini `systemInstruction`. The decision-relevant comparison. |
 | `gateway-cache` | C | Cloudflare AI Gateway with `cf-aig-cache-ttl=3600`. On-platform comparison. |
-| `clawpipe-full` | D | Booster + cache + router. Imports `Booster` from local `clawpipe-ai` (`file:../clawpipe/sdk`); uses all 29 default rule packs (246 rules). |
+| `clawpipe-full` | D | Booster plus provider-cache fallback. Uses the public, pinned `clawpipe-ai` package so a standalone clone is reproducible. |
+
+On a Booster miss, D reuses the already-observed paired B measurement. It does
+not issue the request again, so baseline ordering cannot warm a provider cache
+or introduce a different model sample into the treatment.
 
 The reportable number is the delta between `clawpipe-full` and
 `provider-cache`, and between `clawpipe-full` and `gateway-cache`. See
@@ -64,9 +69,10 @@ We publish all three numbers separately. **No blended average.**
 ```bash
 git clone https://github.com/finsavvyai/clawpipe-booster-benchmark.git
 cd clawpipe-booster-benchmark
-npm install
+npm ci
 npm run bench:mock         # < 30s; deterministic fixtures; results/mock/*.jsonl
-npx vitest run             # 45 tests
+npm test                   # harness, report, quality, stats, and baseline tests
+npm run preflight          # dependency + pricing + attribution readiness
 ```
 
 Mock-mode rows carry `mock: true`. They are NOT real measurements;
@@ -75,21 +81,20 @@ locally without API keys.
 
 ## Real run (requires keys)
 
+Materialize `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`,
+`DEEPSEEK_API_KEY`, `CF_ACCOUNT_ID`, and `CF_AI_GATEWAY_ID` into the process
+from the approved secret manager. Do not create a repository environment file.
+
 ```bash
-cp .env.example .env       # add OPENAI_API_KEY, ANTHROPIC_API_KEY, GROQ_API_KEY,
-                           #     ANTHROPIC, GOOGLE_API_KEY, DEEPSEEK_API_KEY,
-                           #     HF_TOKEN (LMSYS), CF_ACCOUNT_ID/CF_AI_GATEWAY_ID,
-                           #     CLAWPIPE_API_KEY/CLAWPIPE_PROJECT_ID
-npm run pull:corpora       # top up corpora
-npm run bench:real         # full 4-baseline × 3-bucket × 3-day run
-npm run summarize          # fold into results/summary.md with Wilson 95% CIs
+npm run pull:corpora
+BENCH_SPEND_CAP_USD=80 npm run bench:real
 ```
 
-`scripts/run-real.sh` aborts with an explicit error message if any
-required key is missing. Approximate full reproduction cost: **~$80**
-(eight models across four providers, three independent runs per
-bucket). Spend is capped at `BENCH_SPEND_CAP_USD` (default `80`); the
-runner hard-kills at 25% over cap.
+`scripts/run-real.sh` aborts before calls when required values are missing,
+bounds every response to 1,024 output tokens, stops before the next request
+once `BENCH_SPEND_CAP_USD` is reached, and automatically creates a decision
+report. Any provider error, incomplete pair, unattributed Booster skip, or
+unscored skipped response makes that report non-decision-ready.
 
 ## Reproducing against your own traffic
 
@@ -111,25 +116,24 @@ changes, the baselines and decision rule do not.
 
 Every JSONL row written by `bench/runner.ts` conforms to the `BenchRow`
 interface in [`bench/types.ts`](bench/types.ts), schema version
-`1.0.0`. Every row carries `prompt_id`, `bucket`, `baseline`,
+`1.1.0`. Every row carries `prompt_id`, `bucket`, `baseline`,
 `baseline_letter`, `provider`, `model`, `tokens_in`, `tokens_out`,
 `cost_usd`, `latency_ms`, `cached`, `skipped`, `quality_pass`,
-`quality_method`, `timestamp`, `source`, optional `mock`,
-`booster_rule`, and `error`. Full schema table is in METHODOLOGY.md
+`quality_method`, `timestamp`, `source`, optional blinded judge votes,
+`mock`, `booster_rule`, and `error`. Provider and local response text is used
+only in memory for paired quality scoring and is not serialized. Full schema table is in METHODOLOGY.md
 ("Result JSONL schema").
 
 ## Quality validation
 
-Per-bucket assertion methods are documented in METHODOLOGY.md and
-implemented in [`bench/quality-eval.ts`](bench/quality-eval.ts):
+Only Booster-skipped outputs need treatment-quality evidence:
 
-- Bucket A: byte-equality on the reference output, or exec-shape proxy
-  for HumanEval/MBPP code prompts (full pass@1 requires a sandbox and
-  is out of scope; the limitation is in code comments).
-- Bucket B: judge-triple (GPT-5 / Claude Opus 4.7 / Gemini 2.5 Pro;
-  ≥2 of 3 disagree = regression). Implementation in
-  [`bench/quality.ts`](bench/quality.ts).
-- Bucket C: byte-equality on the A/B/C/D letter answer.
+- Bucket A/C skips use normalized equality against the paired
+  `provider-cache` response for the same prompt.
+- Bucket B skips use blinded judge-triple (GPT-5 / Claude Opus 4.7 /
+  Gemini 2.5 Pro; at least two disagreements means regression).
+- Non-skipped `clawpipe-full` rows use the same provider-cache fallback and do
+  not manufacture a separate quality claim.
 
 ## License
 

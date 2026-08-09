@@ -16,7 +16,9 @@ echo "bench:mock — buckets=a,b,c baselines=raw,provider-cache,gateway-cache,cl
 echo
 
 t0=$(date +%s)
-npx tsx bench/runner.ts --mock --limit="${LIMIT}"
+RUN_ID="${BENCH_RUN_ID:-mock-$(date -u +%Y-%m-%d)}"
+npx tsx bench/runner.ts --mock --limit="${LIMIT}" --run="${RUN_ID}"
+npx tsx bench/summarize.ts --mode=mock --run="${RUN_ID}"
 t1=$(date +%s)
 elapsed=$((t1 - t0))
 echo

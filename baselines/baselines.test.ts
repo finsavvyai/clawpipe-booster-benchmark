@@ -4,6 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { runBaseline, getBoosterRuleCount, MODELS } from './index';
+import { OBSERVED_OUTPUT } from '../bench/types';
 import type { CorpusRow } from '../bench/types';
 
 const MODEL = MODELS[0];
@@ -125,5 +126,30 @@ describe('clawpipe-full baseline (mock)', () => {
       expect(r.provider).toBe(MODEL.provider);
       expect(r.tokens_in).toBeGreaterThan(0);
     }
+  });
+
+  it('reuses the paired provider-cache observation on a miss', async () => {
+    const input = row('Tell me a story about a brave dog.', 'cf-paired');
+    const control = await runBaseline('provider-cache', input, MODEL, { mock: true });
+    const paired = {
+      baseline: control.baseline_letter,
+      provider: control.provider,
+      model: control.model,
+      prompt_tokens: control.tokens_in,
+      completion_tokens: control.tokens_out,
+      cost_usd: control.cost_usd,
+      cached: control.cached,
+      skipped: control.skipped,
+      latency_ms: control.latency_ms,
+      output: control[OBSERVED_OUTPUT],
+    };
+    const treatment = await runBaseline('clawpipe-full', input, MODEL, {
+      mock: true,
+      providerFallback: paired,
+    });
+    expect(treatment.skipped).toBe(false);
+    expect(treatment.cost_usd).toBe(control.cost_usd);
+    expect(treatment.tokens_in).toBe(control.tokens_in);
+    expect(treatment.cached).toBe(control.cached);
   });
 });

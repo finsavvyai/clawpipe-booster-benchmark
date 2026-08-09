@@ -1,4 +1,4 @@
-/** gateway-cache.ts — Baseline C (plan §13: gateway with semantic caching).
+/** gateway-cache.ts — Baseline C (plan §13: gateway exact-request caching).
  *
  * Wraps baselines/cf-gateway.ts (Cloudflare AI Gateway with
  * cf-aig-cache-ttl=3600). Mock mode simulates a 25% cache-hit rate at the
@@ -6,8 +6,8 @@
  * summarized output has visible deltas across baselines.
  */
 
-import type { BenchRow, CorpusRow } from '../bench/types';
-import { BASELINE_LETTERS } from '../bench/types';
+import type { BenchRow, CorpusRow, ExecutedBenchRow } from '../bench/types';
+import { BASELINE_LETTERS, BENCH_ROW_SCHEMA_VERSION, withObservedOutput } from '../bench/types';
 import { baselineC } from './cf-gateway';
 import { computeCost } from './types';
 import type { ModelChoice } from './types';
@@ -29,14 +29,14 @@ export async function runGatewayCache(
   row: CorpusRow,
   model: ModelChoice,
   opts: BaselineRunOpts,
-): Promise<BenchRow> {
+): Promise<ExecutedBenchRow> {
   const ts = new Date().toISOString();
   if (opts.mock) {
     // Different mod constant so cache-hit set differs from provider-cache.
     const isHit = ((djb2(row.id) >> 7) % 100) < MOCK_CACHE_RATE * 100;
     const r = isHit ? mockCachedResponse(row.prompt, model) : mockProviderResponse(row.prompt, model);
-    return {
-      schema: '1.0.0',
+    return withObservedOutput({
+      schema: BENCH_ROW_SCHEMA_VERSION,
       prompt_id: row.id,
       bucket: row.bucket,
       baseline: 'gateway-cache',
@@ -54,14 +54,14 @@ export async function runGatewayCache(
       timestamp: ts,
       source: row.source,
       mock: true,
-    };
+    }, r.text);
   }
   const r = await baselineC.call(
     { id: row.id, prompt: row.prompt, bucket: row.bucket, source: row.source },
     model,
   );
-  return {
-    schema: '1.0.0',
+  return withObservedOutput({
+    schema: BENCH_ROW_SCHEMA_VERSION,
     prompt_id: row.id,
     bucket: row.bucket,
     baseline: 'gateway-cache',
@@ -80,5 +80,5 @@ export async function runGatewayCache(
     source: row.source,
     mock: false,
     error: r.error,
-  };
+  }, r.output);
 }

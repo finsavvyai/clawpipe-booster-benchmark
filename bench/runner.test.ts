@@ -9,7 +9,9 @@
 import { describe, it, expect } from 'vitest';
 import { runBaseline, MODELS } from '../baselines/index';
 import { evalQuality } from './quality-eval';
+import { BENCH_ROW_SCHEMA_VERSION, OBSERVED_OUTPUT } from './types';
 import type { BaselineKey, CorpusRow } from './types';
+import { missingRealModeKeys, requiredRealModeKeys } from './runner';
 
 const ALL_BASELINES: BaselineKey[] = ['raw', 'provider-cache', 'gateway-cache', 'clawpipe-full'];
 
@@ -48,7 +50,7 @@ describe('runner end-to-end (mock)', () => {
 
   it('every row carries schema version + non-empty timestamp', async () => {
     const r = await runBaseline('raw', SYNTHETIC_BUCKET[0], MODELS[0], { mock: true });
-    expect(r.schema).toBe('1.0.0');
+    expect(r.schema).toBe(BENCH_ROW_SCHEMA_VERSION);
     expect(r.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
@@ -59,5 +61,29 @@ describe('runner end-to-end (mock)', () => {
       const fullR = await runBaseline('clawpipe-full', row, m, { mock: true });
       expect(fullR.cost_usd).toBeLessThanOrEqual(rawR.cost_usd);
     }
+  });
+
+  it('retains output in memory but never serializes it', async () => {
+    const result = await runBaseline('raw', SYNTHETIC_BUCKET[0], MODELS[0], { mock: true });
+    expect(result[OBSERVED_OUTPUT]).not.toBe('');
+    expect(JSON.stringify(result)).not.toContain('observed-output');
+    expect(JSON.stringify(result)).not.toContain(result[OBSERVED_OUTPUT]);
+  });
+});
+
+describe('real-mode preflight', () => {
+  it('requires every provider actually used plus Cloudflare for baseline C', () => {
+    const keys = requiredRealModeKeys(ALL_BASELINES);
+    expect(keys).toEqual([
+      'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GOOGLE_API_KEY',
+      'DEEPSEEK_API_KEY', 'CF_ACCOUNT_ID', 'CF_AI_GATEWAY_ID',
+    ]);
+    expect(keys).not.toContain('GROQ_API_KEY');
+  });
+
+  it('reports only absent values', () => {
+    expect(missingRealModeKeys(['raw'], { OPENAI_API_KEY: 'x' })).toEqual([
+      'ANTHROPIC_API_KEY', 'GOOGLE_API_KEY', 'DEEPSEEK_API_KEY',
+    ]);
   });
 });

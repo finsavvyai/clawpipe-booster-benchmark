@@ -1,4 +1,35 @@
-# Status — Track A plan-alignment update
+# Status — 30-day validation benchmark readiness
+
+**As of 2026-08-09. No real-mode result exists.**
+
+The no-spend rehearsal now produces the same decision-report shape as a paid
+run while refusing to bind the decision rule. Runner and summarizer share
+BenchRow schema 1.1.0; provider HTTP failures, incomplete baseline pairs,
+missing skipped-output quality, mock rows, and unknown Booster rules block a
+real decision. Raw provider/local responses remain in memory and are not
+serialized. Retail prices were re-verified against official provider pages,
+DeepSeek advanced to V4 Flash, output is capped at 1,024 tokens, and the
+runtime spend cap is enforced between requests.
+
+The repository now installs public `clawpipe-ai@3.7.0` instead of requiring a
+sibling checkout. The product SDK review branch adds `tryResolveWithRule`;
+until that API is released and this lockfile is refreshed, real skipped rows
+remain unattributed and the decision report correctly fails.
+
+Current verification: 5 Vitest files / 53 tests, TypeScript clean, 300-row
+mock rehearsal complete with `decisionReady=false` and only the expected
+mock-evidence blocker, and PushCI defined for
+install, tests, lint, readiness, mock rehearsal, and production audit.
+
+## Remaining paid-run inputs
+
+- operator-approved provider and Cloudflare gateway credentials;
+- explicit spend approval and `BENCH_SPEND_CAP_USD`;
+- published SDK rule-attribution version;
+- corpus top-up or explicit acceptance of the reported sample limitations;
+- real runs on three distinct days, with no selective run removal.
+
+## Historical Track A checkpoint
 
 **As of 2026-05-30 (Track A combined-plan alignment commit).**
 
