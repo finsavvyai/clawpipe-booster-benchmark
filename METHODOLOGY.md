@@ -26,6 +26,9 @@ to enforce the already-stated method:
 8. On a Booster miss, Baseline D reuses the paired Baseline B measurement
    rather than repeating the provider request. This prevents order-induced
    cache warming and model-sample drift from appearing as product savings.
+9. A real report requires at least 1,000 Bucket A prompts before it can bind
+   the decision. Smaller paid canaries may validate plumbing but cannot trigger
+   a continue, narrow, or stop outcome.
 
 ## What changed in v1.1
 
@@ -276,7 +279,9 @@ edge cases n=0, n=1, successes=n, plus `RangeError` on invalid input.
 
 - **Sample size:** 5,000 per bucket as target; actual N per
   bucket reported with corresponding CI. Real-mode runs aim for three
-  independent runs per bucket on three different days.
+  independent runs per bucket on three different days. The pre-result v1.2
+  integrity floor requires at least 1,000 Bucket A prompts for a binding
+  report; the available 3,478-prompt Bucket A corpus exceeds that floor.
 - **Reporting:** point estimate plus 95% CI for every metric. No
   selective reporting of best run.
 - **Random seeds:** fixed (`bench/seed.txt`). Deterministic stride

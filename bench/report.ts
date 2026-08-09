@@ -4,6 +4,7 @@ import type { BaselineKey, BenchRow, BucketKey } from './types';
 
 const BASELINES: BaselineKey[] = ['raw', 'provider-cache', 'gateway-cache', 'clawpipe-full'];
 const BUCKETS: BucketKey[] = ['a', 'b', 'c'];
+export const DECISION_MIN_BUCKET_A_PROMPTS = 1000;
 
 export interface BucketReport {
   bucket: BucketKey;
@@ -109,10 +110,14 @@ export function buildDecisionReport(rows: BenchRow[], mode: 'mock' | 'real', run
   if (rows.some((row) => row.schema !== BENCH_ROW_SCHEMA_VERSION)) blockers.push('unsupported row schema');
   if (mode === 'real' && rows.some((row) => row.mock === true)) blockers.push('real report contains mock rows');
   const buckets = BUCKETS.map((bucket) => bucketReport(rows, bucket, mode, blockers));
+  const bucketA = buckets.find((bucket) => bucket.bucket === 'a');
+  if (mode === 'real' && (bucketA?.prompts ?? 0) < DECISION_MIN_BUCKET_A_PROMPTS) {
+    blockers.push(`bucket a: fewer than ${DECISION_MIN_BUCKET_A_PROMPTS} prompts cannot bind the decision`);
+  }
   for (const bucket of buckets) {
     if (bucket.prompts < 1000) warnings.push(`bucket ${bucket.bucket} has only ${bucket.prompts} prompts`);
   }
-  const delta = buckets.find((bucket) => bucket.bucket === 'a')?.incrementalSavingsPct ?? null;
+  const delta = bucketA?.incrementalSavingsPct ?? null;
   const decisionReady = blockers.length === 0 && delta !== null;
   const decision = !decisionReady ? 'not-ready' : delta >= 25 ? 'commit' : delta >= 10 ? 'library-first' : 'do-not-push';
   return { runId, mode, rowCount: rows.length, decisionReady, blockers, warnings, buckets, bucketADeltaPct: delta, decision };

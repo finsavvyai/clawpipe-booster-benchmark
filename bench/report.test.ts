@@ -8,12 +8,14 @@ const letters: Record<BaselineKey, BenchRow['baseline_letter']> = {
   raw: 'A', 'provider-cache': 'B', 'gateway-cache': 'C', 'clawpipe-full': 'D',
 };
 
-function fixtureRows(): BenchRow[] {
+function fixtureRows(bucketAPrompts = 1000): BenchRow[] {
   const rows: BenchRow[] = [];
   for (const bucket of ['a', 'b', 'c'] as BucketKey[]) {
-    for (const promptId of [`${bucket}-1`, `${bucket}-2`]) {
+    const count = bucket === 'a' ? bucketAPrompts : 2;
+    for (let index = 0; index < count; index++) {
+      const promptId = `${bucket}-${index + 1}`;
       for (const baseline of baselines) {
-        const skipped = baseline === 'clawpipe-full' && promptId.endsWith('1');
+        const skipped = baseline === 'clawpipe-full' && index % 2 === 0;
         rows.push({
           schema: BENCH_ROW_SCHEMA_VERSION, prompt_id: promptId, bucket, baseline,
           baseline_letter: letters[baseline], provider: skipped ? 'booster-local' : 'openai',
@@ -43,6 +45,12 @@ describe('decision report', () => {
     const report = buildDecisionReport(fixtureRows(), 'mock', 'mock-1');
     expect(report.decisionReady).toBe(false);
     expect(report.blockers).toContain('mock-mode evidence cannot drive the product decision');
+  });
+
+  it('keeps a small real canary from binding the decision', () => {
+    const report = buildDecisionReport(fixtureRows(10), 'real', 'real-canary');
+    expect(report.decisionReady).toBe(false);
+    expect(report.blockers).toContain('bucket a: fewer than 1000 prompts cannot bind the decision');
   });
 
   it('blocks provider errors and missing quality evidence', () => {

@@ -94,7 +94,9 @@ BENCH_SPEND_CAP_USD=80 npm run bench:real
 bounds every response to 1,024 output tokens, stops before the next request
 once `BENCH_SPEND_CAP_USD` is reached, and automatically creates a decision
 report. Any provider error, incomplete pair, unattributed Booster skip, or
-unscored skipped response makes that report non-decision-ready.
+unscored skipped response makes that report non-decision-ready. A real report
+also needs at least 1,000 Bucket A prompts; smaller paid canaries test plumbing
+but cannot bind the investment decision.
 
 ## Reproducing against your own traffic
 
