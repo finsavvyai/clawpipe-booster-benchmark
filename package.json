@@ -9,9 +9,10 @@
     "pull:corpora": "tsx scripts/pull-all.ts",
     "bench:mock": "bash scripts/run-mock.sh",
     "bench:real": "bash scripts/run-real.sh",
-    "bench": "tsx bench/run.ts",
-    "smoke": "tsx bench/run.ts --smoke",
+    "bench": "npm run bench:mock",
+    "smoke": "npm run bench:mock",
     "summarize": "tsx bench/summarize.ts",
+    "preflight": "tsx scripts/verify-readiness.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "tsc --noEmit"
@@ -20,7 +21,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "clawpipe-ai": "file:../clawpipe/sdk"
+    "clawpipe-ai": "3.7.0"
   },
   "devDependencies": {
     "@types/node": "^22",

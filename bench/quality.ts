@@ -1,6 +1,7 @@
 /** quality.ts — quality regression scoring for skipped/cached responses. */
 
 import type { ProviderCallResult } from '../baselines/types';
+import { readProviderJson } from '../baselines/http';
 
 /** Whitespace collapse, JSON key sort if parseable, lowercase. */
 export function normalize(text: string): string {
@@ -47,7 +48,7 @@ async function callJudge(judge: { provider: 'openai' | 'anthropic' | 'google'; m
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
       body: JSON.stringify({ model: judge.model, messages: [{ role: 'user', content: prompt }] }),
     });
-    const j = await r.json() as { choices: Array<{ message: { content: string } }> };
+    const j = await readProviderJson<{ choices: Array<{ message: { content: string } }> }>(r, 'OpenAI judge');
     return { text: j.choices[0].message.content };
   }
   if (judge.provider === 'anthropic') {
@@ -55,14 +56,14 @@ async function callJudge(judge: { provider: 'openai' | 'anthropic' | 'google'; m
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({ model: judge.model, max_tokens: 256, messages: [{ role: 'user', content: prompt }] }),
     });
-    const j = await r.json() as { content: Array<{ text: string }> };
+    const j = await readProviderJson<{ content: Array<{ text: string }> }>(r, 'Anthropic judge');
     return { text: j.content[0].text };
   }
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${judge.model}:generateContent?key=${process.env.GOOGLE_API_KEY}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
   });
-  const j = await r.json() as { candidates: Array<{ content: { parts: Array<{ text: string }> } }> };
+  const j = await readProviderJson<{ candidates: Array<{ content: { parts: Array<{ text: string }> } }> }>(r, 'Google judge');
   return { text: j.candidates[0].content.parts[0].text };
 }
 

@@ -9,8 +9,8 @@ import { runProviderCache } from './provider-cache';
 import { runGatewayCache } from './gateway-cache';
 import { runClawpipeFull } from './clawpipe-full';
 import type { Baseline } from './types';
-import type { BenchRow, CorpusRow, BaselineKey } from '../bench/types';
-import type { ModelChoice } from './types';
+import type { CorpusRow, BaselineKey, ExecutedBenchRow } from '../bench/types';
+import type { ModelChoice, ProviderCallResult } from './types';
 
 /** Letter-coded registry (back compat with run.ts and methodology v1.0). */
 export const BASELINES: Record<'A' | 'B' | 'C' | 'D', Baseline> = {
@@ -22,6 +22,9 @@ export const BASELINES: Record<'A' | 'B' | 'C' | 'D', Baseline> = {
 
 export interface RunBaselineOpts {
   mock: boolean;
+  /** Paired Baseline B observation. Baseline D reuses it on a Booster miss so
+   *  execution order cannot warm a cache or introduce a second model sample. */
+  providerFallback?: ProviderCallResult;
 }
 
 /** Plan §13 dispatcher: name -> runner. Every runner returns BenchRow.
@@ -31,7 +34,7 @@ export async function runBaseline(
   row: CorpusRow,
   model: ModelChoice,
   opts: RunBaselineOpts,
-): Promise<BenchRow> {
+): Promise<ExecutedBenchRow> {
   switch (baseline) {
     case 'raw':
       return runRaw(row, model, opts);

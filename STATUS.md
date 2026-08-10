@@ -1,4 +1,49 @@
-# Status — Track A plan-alignment update
+# Status — 30-day validation benchmark readiness
+
+**As of 2026-08-10. No real-mode result exists.**
+
+The no-spend rehearsal now produces the same decision-report shape as a paid
+run while refusing to bind the decision rule. Runner and summarizer share
+BenchRow schema 1.1.0; provider HTTP failures, incomplete baseline pairs,
+missing skipped-output quality, mock rows, and unknown Booster rules block a
+real decision. Fewer than 1,000 Bucket A prompts also blocks a binding result,
+so a low-spend canary cannot masquerade as evidence. Raw provider/local responses remain in memory and are not
+serialized. Retail prices were re-verified against official provider pages,
+DeepSeek advanced to V4 Flash, output is capped at 1,024 tokens, and the
+runtime spend cap is enforced between requests.
+
+The repository now installs public `clawpipe-ai@3.7.0` instead of requiring a
+sibling checkout. The product SDK review branch adds `tryResolveWithRule`;
+until that API is released and this lockfile is refreshed, real skipped rows
+remain unattributed and the decision report correctly fails.
+
+The next SDK version is prepared as `clawpipe-ai@3.8.0`. Candidate tarballs can
+be tested with `scripts/verify-sdk-candidate.sh` in an isolated checkout before
+publication. Passing that check proves candidate compatibility, not public
+availability; `package.json` and the lockfile remain on `3.7.0` until the exact
+registry artifact is clean-room verified.
+
+Candidate compatibility evidence on 2026-08-10: npm shasum
+`1f589d333c1701a3239b315586999275503ac9af`, SHA-256
+`d0372a9792e3cd353cbc23222ed2b2fbce7e2e07241bb73b471383163643a9e4`,
+54/54 benchmark tests passed, TypeScript clean, static preflight passed, and
+rule attribution available from the installed tarball. No registry publish or
+provider request occurred.
+
+Current verification: 5 Vitest files / 54 tests, TypeScript clean, 300-row
+mock rehearsal complete with `decisionReady=false` and only the expected
+mock-evidence blocker, and PushCI defined for
+install, tests, lint, readiness, mock rehearsal, and production audit.
+
+## Remaining paid-run inputs
+
+- operator-approved provider and Cloudflare gateway credentials;
+- explicit spend approval and `BENCH_SPEND_CAP_USD`;
+- published SDK rule-attribution version;
+- corpus top-up or explicit acceptance of the reported sample limitations;
+- real runs on three distinct days, with no selective run removal.
+
+## Historical Track A checkpoint
 
 **As of 2026-05-30 (Track A combined-plan alignment commit).**
 

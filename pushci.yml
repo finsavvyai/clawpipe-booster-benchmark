@@ -1,0 +1,42 @@
+"on":
+  - push
+  - pull_request
+execution:
+  ci:
+    prefer: managed
+    allow:
+      - managed
+      - self-hosted
+    fallback: true
+    capabilities:
+      - git
+      - node
+stages:
+  - name: install
+    checks:
+      - name: npm-ci
+        run: npm ci --no-audit --no-fund
+  - name: verify
+    checks:
+      - name: test
+        run: npm test
+      - name: lint
+        run: npm run lint
+      - name: readiness
+        run: npm run preflight
+    depends_on:
+      - install
+  - name: mock-decision-report
+    checks:
+      - name: no-spend-rehearsal
+        run: npm run bench:mock
+    depends_on:
+      - install
+    parallel: true
+  - name: audit
+    checks:
+      - name: production-dependencies
+        run: npm audit --audit-level=high --omit=dev
+    depends_on:
+      - install
+    parallel: true

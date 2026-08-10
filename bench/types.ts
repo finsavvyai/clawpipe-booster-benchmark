@@ -7,7 +7,7 @@
  * Schema version is bumped only with a documented diff in METHODOLOGY.md.
  */
 
-export const BENCH_ROW_SCHEMA_VERSION = '1.0.0' as const;
+export const BENCH_ROW_SCHEMA_VERSION = '1.1.0' as const;
 
 /** Plan-§13 baseline names. Letter codes (A/B/C/D) preserved internally for
  *  cross-reference with METHODOLOGY.md v1.0 tables. */
@@ -58,6 +58,8 @@ export interface BenchRow {
   quality_pass: boolean | null;
   /** how quality was scored (see bench/quality-eval.ts) */
   quality_method: 'byte-equal' | 'json-shape' | 'exec' | 'judge-triple' | 'none';
+  /** Blinded judge votes for a skipped Bucket B row; raw responses are never stored. */
+  quality_judges?: Array<{ judge: string; agree: boolean; error?: string }>;
   /** ISO-8601 timestamp of when this row was produced */
   timestamp: string;
   /** source dataset / manifest id (e.g. 'cais/mmlu', 'synthetic-codeagent', 'handauthored-chat-b') */
@@ -68,6 +70,19 @@ export interface BenchRow {
   booster_rule?: string;
   /** error string if the call failed; cost/tokens are 0 in that case */
   error?: string;
+}
+
+/** Provider/local output retained only in memory for paired quality scoring.
+ * Symbols are intentionally omitted by JSON.stringify, so public result rows
+ * never gain a large or potentially sensitive response field. */
+export const OBSERVED_OUTPUT = Symbol('observed-output');
+
+export type ExecutedBenchRow = BenchRow & {
+  [OBSERVED_OUTPUT]: string;
+};
+
+export function withObservedOutput(row: BenchRow, output: string): ExecutedBenchRow {
+  return Object.assign(row, { [OBSERVED_OUTPUT]: output });
 }
 
 /** Minimal corpus row shape every bucket loader must produce. */

@@ -6,8 +6,8 @@
  * actual provider response came back.
  */
 
-import type { BenchRow, CorpusRow } from '../bench/types';
-import { BASELINE_LETTERS } from '../bench/types';
+import type { BenchRow, CorpusRow, ExecutedBenchRow } from '../bench/types';
+import { BASELINE_LETTERS, BENCH_ROW_SCHEMA_VERSION, withObservedOutput } from '../bench/types';
 import { baselineA } from './raw';
 import { computeCost } from './types';
 import type { ModelChoice } from './types';
@@ -21,12 +21,12 @@ export async function runRaw(
   row: CorpusRow,
   model: ModelChoice,
   opts: BaselineRunOpts,
-): Promise<BenchRow> {
+): Promise<ExecutedBenchRow> {
   const ts = new Date().toISOString();
   if (opts.mock) {
     const r = mockProviderResponse(row.prompt, model);
-    return {
-      schema: '1.0.0',
+    return withObservedOutput({
+      schema: BENCH_ROW_SCHEMA_VERSION,
       prompt_id: row.id,
       bucket: row.bucket,
       baseline: 'raw',
@@ -44,14 +44,14 @@ export async function runRaw(
       timestamp: ts,
       source: row.source,
       mock: true,
-    };
+    }, r.text);
   }
   const r = await baselineA.call(
     { id: row.id, prompt: row.prompt, bucket: row.bucket, source: row.source },
     model,
   );
-  return {
-    schema: '1.0.0',
+  return withObservedOutput({
+    schema: BENCH_ROW_SCHEMA_VERSION,
     prompt_id: row.id,
     bucket: row.bucket,
     baseline: 'raw',
@@ -70,5 +70,5 @@ export async function runRaw(
     source: row.source,
     mock: false,
     error: r.error,
-  };
+  }, r.output);
 }

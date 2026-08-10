@@ -1,7 +1,34 @@
-# ClawPipe Booster Benchmark — Methodology v1.1
+# ClawPipe Booster Benchmark — Methodology v1.2
 
-**Original lock: 2026-05-04 (v1.0). Plan-alignment update: 2026-05-30 (v1.1).**
+**Original lock: 2026-05-04 (v1.0). Plan alignment: 2026-05-30 (v1.1).
+Pre-result integrity repair: 2026-08-09 (v1.2).**
 **Pre-registered.** Results published per this methodology, regardless of outcome.
+
+## What changed in v1.2
+
+No real-mode result existed when v1.2 was written, and the locked Bucket A
+decision thresholds did not change. This repair makes the implementation able
+to enforce the already-stated method:
+
+1. The runner and summarizer now consume the same JSONL layout and schema.
+2. Mock, error-bearing, incomplete, unattributed, or unscored runs cannot bind
+   the decision rule.
+3. Provider-cache responses and Booster outputs are paired in memory for skip
+   quality; response text is never serialized. Schema 1.1 adds optional blinded
+   judge votes without raw responses.
+4. The unused Groq key requirement was replaced by the OpenAI, Anthropic,
+   Google, DeepSeek, and Cloudflare values actually used.
+5. The sibling-path SDK dependency was replaced by public `clawpipe-ai@3.7.0`.
+6. Retail prices were re-verified on 2026-08-09 and DeepSeek advanced from the
+   retired V3 identifier to V4 Flash. See `PRICING-SNAPSHOT.md`.
+7. Every provider response is status-checked, output is capped at 1,024 tokens,
+   and the runtime stops before another request after reaching the spend cap.
+8. On a Booster miss, Baseline D reuses the paired Baseline B measurement
+   rather than repeating the provider request. This prevents order-induced
+   cache warming and model-sample drift from appearing as product savings.
+9. A real report requires at least 1,000 Bucket A prompts before it can bind
+   the decision. Smaller paid canaries may validate plumbing but cannot trigger
+   a continue, narrow, or stop outcome.
 
 ## What changed in v1.1
 
@@ -31,13 +58,15 @@ sections 13 (Booster Benchmark Plan), 27 (Two-Week Execution, Track A), and
    fixture (mock) and the real `provider-cache` baseline (real) using
    the `mock` flag on the call, so an apples-to-apples comparison is
    guaranteed against the residual Booster traffic.
-4. The `clawpipe-full` baseline now imports `Booster` from the local
-   `clawpipe-ai` package (`file:../clawpipe/sdk`) and uses **all 29
+4. At the v1.1 checkpoint, the `clawpipe-full` baseline imported `Booster`
+   from a sibling checkout (`file:../clawpipe/sdk`) and used **all 29
    default rule packs** from `sdk/src/booster.ts` constructor
    (`coreRules` … `financeExtraRules`). The local probe at the
    2026-05-30 SDK build reports `booster.ruleCount === 246` (see
-   `baselines/baselines.test.ts > "SDK exposes >100 default rules"`).
-5. The JSONL row schema is now formally defined in `bench/types.ts`
+   `baselines/baselines.test.ts > "SDK exposes >100 default rules"`). v1.2
+   replaces that unreproducible dependency with the exact public artifact
+   `clawpipe-ai@3.7.0`.
+5. At v1.1, the JSONL row schema was formally defined in `bench/types.ts`
    (`BenchRow`). Every row self-describes its bucket, baseline,
    provider, model, token counts, USD cost, latency, cache and skip
    booleans, quality verdict, and timestamp. Schema version 1.0.0 is
@@ -73,11 +102,11 @@ binding is set before any real-mode result is observed.
 A request enters the Booster. If a deterministic rule matches with high
 confidence (≥99% precision against a labeled validation set), the
 response is computed locally — no provider API call, no tokens billed.
-The skip is recorded with: rule identifier (currently logged as
-`unknown-rule` because the public `Booster.tryResolve` API does not
-expose which rule matched; this is a known reporting gap and is tracked
-in STATUS.md), input hash via prompt id, and computation time in
-milliseconds.
+The skip is recorded with: rule identifier, input hash via prompt id, and
+computation time in milliseconds. The SDK review branch adds
+`tryResolveWithRule`; public package 3.7.0 does not yet expose it. Until a
+reviewed SDK release is pinned here, skips are marked `unknown-rule` and a
+real report is deliberately not decision-ready.
 
 Cache and routing savings on top of the skip are reported on the
 `clawpipe-full` baseline; they are also implicitly present in the
@@ -90,9 +119,14 @@ headline number is the cost-per-1K-requests delta between
 | Plan name | Letter | What it measures | Why |
 |---|---|---|---|
 | `raw` | **A** | Raw provider, no caching | Easy comparison; context only. Anyone quoting savings against this is comparing against a strawman. |
-| `provider-cache` | **B** | Provider with prompt caching | The decision-relevant baseline. Anthropic 90% off cached / OpenAI 50% off cached / DeepSeek auto / Google systemInstruction. |
-| `gateway-cache` | **C** | Cloudflare AI Gateway with caching | On-platform comparison. Free tier on the same infra ClawPipe runs on. |
-| `clawpipe-full` | **D** | ClawPipe Booster + Cache + Router | The product under test. Uses `Booster` from `clawpipe-ai` (local `file:` dep). |
+| `provider-cache` | **B** | Provider with prompt caching | The decision-relevant baseline. Uses each provider's cache controls and provider-reported cached-token billing where available. |
+| `gateway-cache` | **C** | Cloudflare AI Gateway exact-request caching | On-platform comparison using Cloudflare's full-request-body cache semantics. |
+| `clawpipe-full` | **D** | ClawPipe Booster + provider-cache fallback | The product under test. Uses the exact public `clawpipe-ai@3.7.0` artifact. |
+
+For a non-skip, D copies the paired B cost, tokens, cache state, latency, and
+output. The harness does not repeat that provider request. Therefore only a
+local Booster skip can make D cheaper than B, and baseline order cannot warm a
+cache for the treatment.
 
 The reportable number is the cost delta between `clawpipe-full` and
 `provider-cache` and between `clawpipe-full` and `gateway-cache`. Delta
@@ -153,28 +187,25 @@ will explicitly mark Bucket B as preliminary until LMSYS lands.
 | OpenAI | GPT-5, GPT-5-mini |
 | Anthropic | Claude Opus 4.7, Sonnet 4.6, Haiku 4.5 |
 | Google | Gemini 2.5 Pro, Gemini 2.5 Flash |
-| DeepSeek | DeepSeek V3 |
+| DeepSeek | DeepSeek V4 Flash |
 
 Eight models. Costs use published rates as of the run date (see
 `baselines/types.ts` `PRICING`). No negotiated discounts, no batch API
 rates, no enterprise tiers.
 
-Plan §29 (Success Metrics, Technical) also lists Groq as a required
-provider for the `bench:real` env check (`scripts/run-real.sh` and
-`bench/runner.ts > assertRealModeKeys`). Groq is not in the model menu
-above because the methodology v1.0 model selection was OpenAI /
-Anthropic / Google / DeepSeek; the Groq env-var requirement is
-reserved for follow-up Bucket A coverage of llama-family endpoints and
-is enforced today only as a key-presence check, not as a billed run.
+Real mode requires the provider keys actually used: OpenAI, Anthropic,
+Google, and DeepSeek. When `gateway-cache` is selected it additionally
+requires the Cloudflare account and AI Gateway identifiers. Groq is outside
+this locked model menu and is neither required nor billed.
 
 ## Result JSONL schema
 
 Every row written by `bench/runner.ts` conforms to `BenchRow` defined
-in `bench/types.ts`. Schema version `1.0.0`. Field list:
+in `bench/types.ts`. Schema version `1.1.0`. Field list:
 
 | Field | Type | Notes |
 |---|---|---|
-| `schema` | `'1.0.0'` | bumped only with a documented diff here |
+| `schema` | `'1.1.0'` | v1.1 adds optional blinded judge votes; documented here |
 | `prompt_id` | string | matches the originating corpus row id |
 | `bucket` | `'a'|'b'|'c'` | per `BUCKET_LABELS` |
 | `baseline` | `'raw'|'provider-cache'|'gateway-cache'|'clawpipe-full'` | plan §13 name |
@@ -187,43 +218,37 @@ in `bench/types.ts`. Schema version `1.0.0`. Field list:
 | `latency_ms` | number | end-to-end |
 | `cached` | boolean | provider prompt-cache or gateway cache hit |
 | `skipped` | boolean | Booster matched (clawpipe-full only) |
-| `quality_pass` | `boolean|null` | null when no reference / judge-triple not run |
+| `quality_pass` | `boolean|null` | skipped-row verdict; null when no paired evidence or in mock mode |
 | `quality_method` | enum | `byte-equal`, `json-shape`, `exec`, `judge-triple`, `none` |
+| `quality_judges` | array \| undefined | blinded Bucket B votes; judge id, agreement and bounded error only |
 | `timestamp` | ISO-8601 string | row creation time |
 | `source` | string | dataset / corpus row source id |
 | `mock` | boolean | true in mock-mode runs only |
-| `booster_rule` | string \| undefined | rule id when skipped; currently `unknown-rule` (see "What skip means") |
+| `booster_rule` | string \| undefined | matched rule when available; `unknown-rule` blocks a real decision |
 | `error` | string \| undefined | error text when the row failed |
 
 ## Quality validation
 
 This is the section that determines whether the benchmark is honest.
 
-Every skipped request should be compared against a high-capability
-baseline answer for the same input. The comparison method depends on
-bucket:
+Only Booster-skipped requests receive a quality verdict. Each is paired with
+the `provider-cache` response for the same prompt and deterministic model
+assignment; this directly tests whether the local answer safely replaced the
+provider call that would otherwise have occurred.
 
-- **Bucket A (agent-coding)** — mixed:
-  - HumanEval / MBPP: `exec` proxy in `bench/quality-eval.ts`. The
-    proxy asserts (a) the candidate contains `def ` and (b) every
-    function name appearing in the row's `exec_assertions` is present
-    in the candidate. **This is a structural proxy, not a full execution
-    pass@1.** A full pass@1 eval requires a code sandbox and is out of
-    scope for the in-process harness. The proxy is documented as
-    `exec-shape` in code and `exec` in the row's `quality_method`.
-  - SWE-bench / SWE-Gym: byte-equality of the file-path-list output
-    after `normalize()` (whitespace collapse, lowercase).
-  - Synthetic codeagent: byte-equality of the deterministic expected
-    value carried in the row's `reference` field.
-- **Bucket B (saas-chatbot-rag)** — `judge-triple`: three independent
-  LLM judges (GPT-5, Claude Opus 4.7, Gemini 2.5 Pro). Judges are
-  blinded to which response came from which baseline. ≥2 of 3 disagree
-  = regression. Implementation: `bench/quality.ts`. Mock mode leaves
-  Bucket B `quality_pass=null` because the judges require provider
-  calls.
-- **Bucket C (structured-extraction)** — byte-equality of the A/B/C/D
-  letter answer (MMLU) after `normalize()`. For future banking77 rows
-  this would be a single-label exact match.
+- **Buckets A and C** use normalized byte equality between the local answer
+  and paired provider answer. This is intentionally strict and may count a
+  semantically equivalent formatting difference as regression.
+- **Bucket B** uses three independent judges (GPT-5, Claude Opus 4.7, Gemini
+  2.5 Pro), blinded to response origin. At least two agreement votes are
+  required to pass. Rows retain only judge identifiers, votes, and bounded
+  errors—not either response.
+- **Mock mode** leaves all skip verdicts null and can never drive the decision.
+- **Non-skipped D rows** fall through to the same provider-cache path and make
+  no separate quality claim.
+
+Provider and local response text exists only in memory during pairing. It is
+attached through a non-serializable symbol and never written to JSONL.
 
 A skip rate of 40% with a 5% regression rate is reported as
 *"skip 40%, regression 5%"* — never collapsed into a single net-savings
@@ -254,7 +279,9 @@ edge cases n=0, n=1, successes=n, plus `RangeError` on invalid input.
 
 - **Sample size:** 5,000 per bucket as target; actual N per
   bucket reported with corresponding CI. Real-mode runs aim for three
-  independent runs per bucket on three different days.
+  independent runs per bucket on three different days. The pre-result v1.2
+  integrity floor requires at least 1,000 Bucket A prompts for a binding
+  report; the available 3,478-prompt Bucket A corpus exceeds that floor.
 - **Reporting:** point estimate plus 95% CI for every metric. No
   selective reporting of best run.
 - **Random seeds:** fixed (`bench/seed.txt`). Deterministic stride
@@ -266,8 +293,10 @@ edge cases n=0, n=1, successes=n, plus `RangeError` on invalid input.
 Provider rates as published on each provider's pricing page on the run
 date. No enterprise discounts, no batch API discounts, no negotiated
 rates. A typical mid-market customer paying retail should see numbers
-in the same range. See [`baselines/types.ts`](baselines/types.ts) for
-the exact dollar figures.
+in the same range. See [`PRICING-SNAPSHOT.md`](PRICING-SNAPSHOT.md) for
+the dated source links and [`baselines/types.ts`](baselines/types.ts) for
+the exact dollar figures. Prices must be re-verified immediately before a
+paid run.
 
 Token counts in real mode are measured from provider response
 metadata. Cached input tokens are billed at the provider's published
@@ -287,16 +316,20 @@ Everything is open. License: MIT.
 git clone https://github.com/finsavvyai/clawpipe-booster-benchmark.git
 cd clawpipe-booster-benchmark
 npm install
-npm run bench:mock         # < 30s key-free smoke; produces results/mock/*.jsonl
-cp .env.example .env       # add provider keys for real mode
+npm run preflight
+npm run bench:mock         # key-free rehearsal + explicitly non-binding report
 npm run pull:corpora       # fetch the corpora into corpora/{a,b,c}/
-npm run bench:real         # full run; honors BENCH_SPEND_CAP_USD
-npm run summarize          # fold JSONL outputs into results/summary.md
+# Materialize OPENAI_API_KEY, ANTHROPIC_API_KEY, GOOGLE_API_KEY,
+# DEEPSEEK_API_KEY, CF_ACCOUNT_ID, and CF_AI_GATEWAY_ID from a secret manager.
+BENCH_SPEND_CAP_USD=80 npm run bench:real
 ```
 
 Approximate full reproduction cost: **~$80** for 4-baseline coverage
-across 3 buckets and 3 days. The cap is enforced at runtime by
-`BENCH_SPEND_CAP_USD` in `.env`; the runner hard-kills at 25% over cap.
+across 3 buckets and 3 days; this estimate must be recalculated from current
+prices before approval. The runtime checks `BENCH_SPEND_CAP_USD` before each
+request and stops the partial run from becoming decision-ready once the cap
+has been reached. One in-flight request can make actual spend exceed the cap
+by that request's cost.
 
 ## Threats to validity
 
@@ -311,14 +344,13 @@ We call these out before someone else does.
    Bucket B alone until N >= 1,000.
 3. **Buckets A and C below target N.** 3,478 / 2,500 vs 5,000 each.
    CIs widen. Reported with point estimate + CI for every metric.
-4. **Booster rule id not exposed.** `Booster.tryResolve()` returns the
-   resolved string but not the matching rule id. `booster_rule` is
-   logged as `unknown-rule`. Until the SDK exposes the matched rule
-   id, per-rule attribution (J1 in the plan) cannot be produced from
-   the benchmark output alone.
-5. **`exec` quality method is a structural proxy.** Not full pass@1.
-   The limitation is documented in `bench/quality-eval.ts` header and
-   the row's `quality_method` field.
+4. **Booster rule attribution awaits a public SDK release.** The SDK review
+   branch exposes `tryResolveWithRule`, but `clawpipe-ai@3.7.0` does not. The
+   harness keeps `unknown-rule` as an explicit transitional value and refuses
+   to bind a real decision until the reviewed API is published and pinned.
+5. **A/C equality is conservative.** Normalized byte equality can label
+   semantically equivalent answers as regressions. This biases against the
+   Booster rather than hiding uncertain quality.
 6. **Provider drift.** Provider responses change across days, model
    revisions, sampling temperature. Three runs on three days mitigate
    but do not eliminate this.
@@ -360,6 +392,6 @@ methodology are credited in the published benchmark.
 
 ---
 
-*Methodology version 1.1. Plan-alignment update 2026-05-30.*
+*Methodology version 1.2. Pre-result integrity repair 2026-08-09.*
 *v1.0 lock date preserved: 2026-05-04.*
 *Contact: open an issue at github.com/finsavvyai/clawpipe-booster-benchmark/issues.*

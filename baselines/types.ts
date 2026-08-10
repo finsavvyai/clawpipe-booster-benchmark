@@ -20,7 +20,7 @@ export interface ProviderCallResult {
   completion_tokens: number;
   /** USD cost computed from provider's published rate at run time. */
   cost_usd: number;
-  /** True if a cache (prompt-cache, semantic, or local) returned the response. */
+  /** True if a provider, exact-request gateway, or local cache returned the response. */
   cached: boolean;
   /** True if the Booster (Baseline D only) skipped the provider call entirely. */
   skipped: boolean;
@@ -41,6 +41,7 @@ export interface Baseline {
 }
 
 export type ProviderName = 'openai' | 'anthropic' | 'google' | 'deepseek';
+export const MAX_OUTPUT_TOKENS = 1024;
 
 export interface ModelChoice {
   provider: ProviderName;
@@ -56,20 +57,28 @@ export const MODELS: ModelChoice[] = [
   { provider: 'anthropic', model: 'claude-haiku-4-5' },
   { provider: 'google',    model: 'gemini-2.5-pro' },
   { provider: 'google',    model: 'gemini-2.5-flash' },
-  { provider: 'deepseek',  model: 'deepseek-v3' },
+  { provider: 'deepseek',  model: 'deepseek-v4-flash' },
 ];
 
-/** Pricing $/1M tokens, retail rate as of benchmark run date. */
+/** Retail standard-processing prices, USD/1M tokens, verified 2026-08-09. */
 export const PRICING: Record<string, { input: number; output: number; cached_input?: number }> = {
-  'gpt-5':              { input:  10.00, output: 30.00, cached_input:  5.00 },
-  'gpt-5-mini':         { input:   2.00, output:  8.00, cached_input:  1.00 },
-  'claude-opus-4-7':    { input:  15.00, output: 75.00, cached_input:  1.50 },
+  'gpt-5':              { input:   1.25, output: 10.00, cached_input:  0.125 },
+  'gpt-5-mini':         { input:   0.25, output:  2.00, cached_input:  0.025 },
+  'claude-opus-4-7':    { input:   5.00, output: 25.00, cached_input:  0.50 },
   'claude-sonnet-4-6':  { input:   3.00, output: 15.00, cached_input:  0.30 },
   'claude-haiku-4-5':   { input:   1.00, output:  5.00, cached_input:  0.10 },
-  'gemini-2.5-pro':     { input:   2.50, output: 10.00 },
-  'gemini-2.5-flash':   { input:   0.30, output:  2.50 },
-  'deepseek-v3':        { input:   0.27, output:  1.10, cached_input:  0.07 },
+  'gemini-2.5-pro':     { input:   1.25, output: 10.00, cached_input:  0.125 },
+  'gemini-2.5-flash':   { input:   0.30, output:  2.50, cached_input:  0.03 },
+  'deepseek-v4-flash':  { input:   0.14, output:  0.28, cached_input:  0.0028 },
 };
+
+export const PRICING_SOURCES = [
+  'https://developers.openai.com/api/docs/models/gpt-5',
+  'https://developers.openai.com/api/docs/models/gpt-5-mini',
+  'https://platform.claude.com/docs/en/about-claude/pricing',
+  'https://ai.google.dev/gemini-api/docs/pricing',
+  'https://api-docs.deepseek.com/quick_start/pricing/',
+] as const;
 
 export function computeCost(model: string, inputTokens: number, outputTokens: number, cachedInput: boolean): number {
   const p = PRICING[model];
